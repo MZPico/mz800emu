@@ -36,6 +36,7 @@
 #include "ui-imgui/audiocap/audio_capture_ui.h"
 #include "ui-imgui/debugger/cg/cg_window.h"
 #include "ui-imgui/debugger/vram_viewer/vram_viewer_window.h"
+#include "libs/sdlapp/sdlapp_options.h"
 
 extern "C"
 {
@@ -50,6 +51,8 @@ extern "C"
 
 void imgui_global_shortcuts(void)
 {
+    if (sdlapp_option_present("--kiosk"))
+        return; /* kiosk: no emulator hotkeys, the MZ keyboard gets everything */
     // Globalni klavesove zkratky aplikovane na cely ImGui
 
     ImGuiIO &io = ImGui::GetIO();

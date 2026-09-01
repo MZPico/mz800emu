@@ -338,6 +338,8 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "period saved in the .ini file says so; an unset period (first start or an "
       "older .ini file) stays unset. Useful for scripted launches. "
       "Tools > Version Check still works." },
+    { "--kiosk",            SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
+      "Kiosk mode: disable emulator hotkeys, context menu and dialogs (embedded/browser use)." },
     { "--no-first-run-windows", SDLAPP_OPTION_FLAG, SDLAPP_OPTVAL_NONE,     NULL,        NULL,
       "Deprecated, use --no-version-check (same effect)." },
     { "--headless",         SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
