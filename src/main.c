@@ -162,6 +162,8 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "output (sdl.wav); which files are written is set in Tools -> Audio Capture -> Settings." },
     { "--audio-capture-frames", SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_UINT,    NULL,        "<count>",
       "Stop the audio capture after <count> audio frames; in --headless mode then quit the emulator." },
+    { "--cmthack-autofile",          SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath>",
+      "Answer the ROM tape-load request (CMT hack) with this MZF instead of a file chooser." },
     { "--cdl-mode",         SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_ENUM,        MODE_VALUES, "<off|window|always>",
       "Set the CDL (Memory Heatmap) recording mode." },
     { "--cdl-dir",          SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<dirpath>",
