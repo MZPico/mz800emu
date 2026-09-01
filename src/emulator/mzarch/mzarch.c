@@ -12,8 +12,13 @@
 #include "emulator_measuring.h"
 #include "customspeed.h"
 #include "bootstrap.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "libs/sdlapp/sdlapp_options.h"
 #include "mzarch.h"
+
+static void mzarch_rerun_mzf_after_reset(void);
 #include "mzarch_platform.h"
 #include "libs/dasm-z80/z80_dasm.h"
 #include "hw-generic/memory/memory.h"
@@ -1683,14 +1688,19 @@ static inline void mzzarch_main_do_emulator_paused(void)
          * neodpauzne). */
         APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
         bool do_reset = g_mzarch_main.reset_request;
+        bool do_rerun = g_mzarch_main.rerun_mzf_request;
         if (do_reset)
         {
             g_mzarch_main.reset_request = false;
+            g_mzarch_main.rerun_mzf_request = false;
             g_atomic_int_set(&g_mzarch_main.reset_request_hint, 0);
         };
         APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
         if (do_reset)
+        {
             mzarch_main_reset();
+            if (do_rerun) mzarch_rerun_mzf_after_reset();
+        }
 
         /* Video záznam: stop požadovaný v pauze se provede hned (jinak až po
          * odpauzování). Bez nahrávání 1 atomické čtení. */
@@ -2078,31 +2088,49 @@ void mzarch_main_hw_reset_request(void)
     APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
 }
 
+/* CLI option --run-mzf: po resetu automaticky spustit zadaný MZF. */
+static void mzarch_rerun_mzf_after_reset(void)
+{
+    const char *mzf_path = sdlapp_option_value("--run-mzf");
+    if (mzf_path)
+    {
+        g_print("CLI --run-mzf: %s\n", mzf_path);
+        /* --run-mzf-device: kód zařízení v BC jen pro tento start (INI
+         * se nemění); hodnotu už ověřil main() přes bootdev_parse_ex().
+         * Bez volby nastavení [CMT] run_mzf_device, přečtené jednou, aby
+         * zápis pro result.json automatizace odpovídal BC. */
+        const char *dev_opt = sdlapp_option_value("--run-mzf-device");
+        char dev_text[BOOTDEV_TEXT_MAX];
+        if (!dev_opt || !bootdev_normalize(dev_opt, dev_text, sizeof(dev_text)))
+            bootdev_setting_get_text(dev_text, sizeof(dev_text));
+        st_BOOTDEV_CHOICE dev;
+        bool has_dev = bootdev_parse(dev_text, &dev);
+        mzarch_bootstrap_run_mzf(mzf_path, has_dev ? &dev : NULL);
+        automation_note_run_mzf_device(dev_text,
+                                       (uint16_t)z80_get_reg(g_mzarch_main.cpu, Z80_REG_BC));
+    };
+}
+
+#ifdef __EMSCRIPTEN__
+/* Called from the embedding page (Module._mz_wasm_restart): reset the machine
+ * and run the --run-mzf program again, in place - no page reload, so the
+ * browser's fullscreen state survives. */
+EMSCRIPTEN_KEEPALIVE int mz_wasm_restart(void)
+{
+    if (g_mzarch_main.reset_request_mutex == NULL) return 1;
+    APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
+    g_mzarch_main.rerun_mzf_request = true;
+    g_mzarch_main.reset_request = true;
+    g_atomic_int_set(&g_mzarch_main.reset_request_hint, 1);
+    APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
+    return 0;
+}
+#endif
+
 void mzarch_main(void)
 {
     mzarch_main_reset();
-
-    /* CLI option --run-mzf: po resetu automaticky spustit zadaný MZF. */
-    {
-        const char *mzf_path = sdlapp_option_value("--run-mzf");
-        if (mzf_path)
-        {
-            g_print("CLI --run-mzf: %s\n", mzf_path);
-            /* --run-mzf-device: kód zařízení v BC jen pro tento start (INI
-             * se nemění); hodnotu už ověřil main() přes bootdev_parse_ex().
-             * Bez volby nastavení [CMT] run_mzf_device, přečtené jednou, aby
-             * zápis pro result.json automatizace odpovídal BC. */
-            const char *dev_opt = sdlapp_option_value("--run-mzf-device");
-            char dev_text[BOOTDEV_TEXT_MAX];
-            if (!dev_opt || !bootdev_normalize(dev_opt, dev_text, sizeof(dev_text)))
-                bootdev_setting_get_text(dev_text, sizeof(dev_text));
-            st_BOOTDEV_CHOICE dev;
-            bool has_dev = bootdev_parse(dev_text, &dev);
-            mzarch_bootstrap_run_mzf(mzf_path, has_dev ? &dev : NULL);
-            automation_note_run_mzf_device(dev_text,
-                                           (uint16_t)z80_get_reg(g_mzarch_main.cpu, Z80_REG_BC));
-        };
-    }
+    mzarch_rerun_mzf_after_reset();
 
 #if CFG_HWEXT_HAVE_FDC
     /* CLI volby --fdd, --fdd<N>: disky vložila už fdc_init(); chyba, kterou
@@ -2193,10 +2221,13 @@ void mzarch_main(void)
             APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
             if (g_mzarch_main.reset_request)
             {
+                bool do_rerun = g_mzarch_main.rerun_mzf_request;
                 g_mzarch_main.reset_request = false;
+                g_mzarch_main.rerun_mzf_request = false;
                 g_atomic_int_set(&g_mzarch_main.reset_request_hint, 0);
                 APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
                 mzarch_main_reset();
+                if (do_rerun) mzarch_rerun_mzf_after_reset();
             }
             else
             {

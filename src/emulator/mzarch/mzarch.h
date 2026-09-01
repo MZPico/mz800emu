@@ -128,6 +128,7 @@ typedef struct st_mzarch_main
      *  takže běžná instrukce zámek nestojí. Invariant: reset_request == true
      *  implikuje reset_request_hint == 1 (opačně platit nemusí). */
     gint reset_request_hint;
+    bool rerun_mzf_request;     /**< Po resetu znovu spustit --run-mzf (in-place restart z hostitelské stránky); pod reset_request_mutex. */
     unsigned reset_count;       /**< Inkrementuje se při každém dokončeném resetu. UI vlákno detekuje reset přes porovnání s předchozí hodnotou - umožňuje sync focus_addr na nové PC i při resetu z paused stavu (= bez normálního pause→run→pause přechodu). */
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
