@@ -321,7 +321,10 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
         ImGui::OpenPopup("EmulatorPopupMenu");
     };
 
-    ImGui::Image(texture, ImVec2(viewport->Size.x, viewport->Size.y));
+    if (texture)
+        ImGui::Image(texture, ImVec2(viewport->Size.x, viewport->Size.y));
+    else
+        ImGui::Dummy(ImVec2(viewport->Size.x, viewport->Size.y)); /* screen drawn by the GL blit before ImGui */
     /* Scanlines CRT přes obraz (jen zobrazení; indikátory níže i ostatní okna zůstávají nad nimi) */
     imgui_scanlines_overlay();
     /* REC indikátor v pravém horním rohu obrazu (jen UI, do nahrávky se nedostane) */
