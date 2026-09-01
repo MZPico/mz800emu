@@ -401,12 +401,22 @@ static gboolean sdlapp_myimgui_video_init(void)
     // sdl3_backend_video_init();
     sdl3_backend_video_opengl_init();
 
+#ifdef __EMSCRIPTEN__
+    /* Not resizable in the browser: SDL's Emscripten backend answers every
+     * browser resize event (phones fire them on URL-bar/orientation changes)
+     * by shrinking the canvas drawing buffer to the canvas' CSS size, while
+     * the UI keeps its layout - only the top-left corner stays visible. With
+     * a fixed window the drawing buffer keeps the emulator's size and the
+     * embedding page scales the canvas with CSS (including fullscreen). */
+    SDL_WindowFlags flags = SDL_WINDOW_OPENGL;
+#else
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
 #ifdef __APPLE__
     /* Bez příznaku systém okno na displeji Retina zvětší a obraz je rozmazaný. Okna viewportů ImGui si ho berou
      * z hlavního okna. Jinde se nenastavuje: ve Windows nemá účinek a pod Waylandem by změnil jednotky okna. */
     flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #endif
+#endif /* __EMSCRIPTEN__ */
     // SdlAppRendererType renderer = SDLAPP_RENDERER_SDL;
     SdlAppRendererType renderer = SDLAPP_RENDERER_OPENGL;
 
