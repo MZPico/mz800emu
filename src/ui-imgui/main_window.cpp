@@ -1,5 +1,6 @@
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
+#include "libs/sdlapp/sdlapp_options.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "libs/imgui/imgui.h"
 #include <SDL3/SDL.h>
@@ -315,7 +316,7 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
     // Detekce pravého kliknutí -> otevření popup menu; totéž na žádost overlay menu (tlačítko "Open classic menu").
     // Žádost overlaye platí jen při volnu (imgui_modal_can_open() uvnitř vyzvednutí), jinak se zahodí.
     const bool classic_menu_request = imgui_overlay_take_classic_menu_request();
-    if (classic_menu_request || (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)))
+    if (!sdlapp_option_present("--kiosk") && (classic_menu_request || (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))))
     {
         ImGui::OpenPopup("EmulatorPopupMenu");
     };

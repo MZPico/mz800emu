@@ -35,6 +35,7 @@
 #include "baseui/baseui_filechooser.h"
 #include "ui-imgui/cmt/cmt_view.h"
 #include "ui-imgui/cmt/cmt_tokens.h"
+#include "libs/sdlapp/sdlapp_options.h"
 
 extern "C"
 {
@@ -122,6 +123,8 @@ static void mzfsize_set_error(const char *text)
  */
 void imgui_cmt_fix_mzfsize_popup_activate(const char *filename, int valid_size, int file_size)
 {
+    if (sdlapp_option_present("--kiosk"))
+        return; /* kiosk: silently ignore padded MZF files, as the "Ignore" button would */
     g_print("MZF file size check: %s (%d) > %d\n", filename, file_size, valid_size);
 
     g_mutex_lock(&s_mzfsize_lock);
