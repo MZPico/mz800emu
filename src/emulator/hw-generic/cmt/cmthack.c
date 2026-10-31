@@ -56,6 +56,7 @@
 #include "baseui/baseui.h"
 #include "baseui/baseui_filechooser.h"
 #include "libs/sdlapp/sdlapp_options.h"
+#include "libs/sdlapp/sdlapp_options.h"
 #include "libs/generic_driver/generic_driver.h"
 #include "libs/generic_driver/memory_driver.h"
 #include "libs/mzf/mzf.h"
@@ -1000,6 +1001,18 @@ static void cmthack_tape_read_body(unsigned reg_hl, unsigned reg_bc)
  * @par Side effects Pozastaví zvuk a měření po dobu dialogu, zapisuje do RAM
  *      a registrů CPU, při headless výpis na stderr.
  */
+/* The embedding page can answer the ROM's tape request itself: it puts an MZF
+ * where the machine can read it and names it here, so no chooser is needed.
+ * --cmthack-autofile does the same for scripted runs; this one can change
+ * while the machine runs. */
+static char *g_cmthack_autofile = NULL;
+
+void cmthack_set_autofile(const char *filepath)
+{
+    g_free(g_cmthack_autofile);
+    g_cmthack_autofile = (filepath && *filepath) ? g_strdup(filepath) : NULL;
+}
+
 void cmthack_load_file(void)
 {
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -1028,7 +1041,22 @@ void cmthack_load_file(void)
         return;
     };
 
-    if (!baseui_filechooser_can_wait())
+    /* --cmthack-autofile <path>: answer the ROM's tape request with this file
+     * instead of opening the chooser (headless automation / scripted runs);
+     * cmthack_set_autofile() is the same answer set by the embedding page. */
+    const char *autofile = g_cmthack_autofile ? g_cmthack_autofile : sdlapp_option_value("--cmthack-autofile");
+
+    /* kiosk: the host page decides what the tape holds — never a file chooser
+     * over the screen; with nothing set the load just breaks, as an empty
+     * tape deck would. */
+    if (!autofile && sdlapp_option_present("--kiosk"))
+    {
+        replay_cmthack_note(NULL);
+        cmthack_result(LOADRET_BREAK);
+        return;
+    };
+
+    if (!autofile && !baseui_filechooser_can_wait())
     {
         /* Headless: dialog by nikdo nezavřel a EMU vlákno by stálo navždy. */
         fprintf(stderr, "WARNING: CMT hack needs the GUI file dialog to load a tape file; "
@@ -1044,9 +1072,6 @@ void cmthack_load_file(void)
     emulator_measuring_maxspeed_stall_begin();
     framebuffer_flush_full_screen();
 
-    /* --cmthack-autofile <path>: answer the ROM's tape request with this file
-     * instead of opening the chooser (headless automation / scripted runs). */
-    const char *autofile = sdlapp_option_value("--cmthack-autofile");
     char *filename = autofile ? g_strdup(autofile)
                               : baseui_filechooser_open_file_wait(BASEUI_FCHOOSER_CAT_MZF, _("Select a MZF File"), ".mzf, .m12, .*", NULL, NULL, g_cmthack.last_filename, NULL);
     /* Záznam vstupů: výběr (i zrušení) se uloží i s obsahem souboru. */

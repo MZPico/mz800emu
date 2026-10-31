@@ -353,6 +353,7 @@ extern "C" {
      * velikosti MZF, událost Event Vieweru) popisuje cmthack.c.
      * @pre Vlákno emulátoru, HL ukazuje na cíl hlavičky v RAM.
      */
+    extern void cmthack_set_autofile ( const char *filepath );
     extern void cmthack_load_mzf_filename ( const char *filename );
 
     /**
