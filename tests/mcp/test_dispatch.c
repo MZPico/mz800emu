@@ -189,8 +189,12 @@
  * Quick Disk doplnil qd_dir, qd_save_as a qd_new_image (na KONEC cmd_map[])
  * = 265 + 3 = 268.
  * Obraz VRAM MZ-800 jako PNG doplnil vram_view_png (na KONEC cmd_map[]) = 268 + 1 = 269.
+ *
+ * Non-stopping tracepoints (tracepoints.h): tracepoint_add, tracepoint_clear,
+ * tracepoint_read, tracepoint_config, psg_log_start, psg_log_read,
+ * psg_log_stop, vram_hash (na KONEC cmd_map[]) = 269 + 8 = 277.
  */
-#define MCP_EXPECTED_CMD_COUNT 269
+#define MCP_EXPECTED_CMD_COUNT 277
 
 
 /* ====================================================================== */

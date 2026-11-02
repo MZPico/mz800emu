@@ -98,6 +98,8 @@ mz_add_test(mcp_dispatch
         ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim.c
         ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_modes.c
         ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_render.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/tracepoints.c
+        test_tracepoints_machine_stub.c
     LABELS   "standalone;mcp"
 )
 
@@ -111,6 +113,78 @@ target_compile_definitions(test_mcp_dispatch PRIVATE
 )
 
 target_link_libraries(test_mcp_dispatch PRIVATE
+    mz::glib
+    mz::json_glib
+)
+
+
+# ---------------------------------------------------------------
+# Test 2b: non-stopping tracepoints, PSG write log, VRAM hash
+# ---------------------------------------------------------------
+# src/emulator/debugger/tracepoints.c + its MCP commands in dispatch.c
+# against a fake machine (test_tracepoints_machine_stub.c); the hot loop
+# with the real binary: test_trace_pipe.py below.
+mz_add_test(mcp_tracepoints
+    TYPE     STANDALONE
+    SOURCES
+        test_tracepoints.c
+        test_tracepoints_machine_stub.c
+        test_dispatch_dbgapi_stub.c
+        test_hid_keymap_stub.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mcp/dispatch.c
+        # the same sources dispatch.c needs in the mcp_dispatch test above
+        ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/unicard/unicard_net_policy.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mcp/hid_keymap.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mcp/jsonl_io.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mcp/cooperation.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mcp/event_bus.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mcp/trap_manager.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/screenshot/screenshot.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/trace/trace_reader.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/audio_analysis.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/trace/ramlog.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/trace/bplog.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/coverage/coverage.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/coverage/coverage_decode.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/coverage/coverage_export.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/memsearch/memsearch.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/run_control/run_log.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/dbgapi_cmd_props.c
+        # device_screenshot (kp80 D4) kóduje PNG
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/png_encode.c
+        # get_devices: jména budičů sběrnice (čistý modul bez závislostí)
+        ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/devbus/devbus_resolve.c
+        # media_run_mzf device a settings_set CMT/run_mzf_device: zápis kódu
+        # zařízení (čistá část modulu, jen GLib)
+        ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/bootstrap_device.c
+        # pcg_window_*: převody voleb okna PCG Editor a pravidlo úseku (čisté moduly C99)
+        ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_query.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
+        # cg_*: převody voleb a textové výstupy znakového generátoru (čisté moduly C99)
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_query.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_screen.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_glyph.c
+        # cg_chars_write: množina znaků a úseky dávky zápisu
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_edit.c
+        # vram_view_png: skládání obrazu VRAM MZ-800 (čisté moduly C99)
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/vram_view/vram_view.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/vram_view/vram_view_regs.c
+        ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim.c
+        ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_modes.c
+        ${CMAKE_SOURCE_DIR}/src/libs/vram_sim/vram_sim_render.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/tracepoints.c
+    LABELS   "standalone;mcp"
+)
+
+target_compile_definitions(test_mcp_tracepoints PRIVATE
+    MZ800EMU_MCP_TEST_BUILD
+    MZ800EMU_CFG_MCP_SERVER_ENABLED
+)
+
+target_link_libraries(test_mcp_tracepoints PRIVATE
+    mzlib_dasm_z80
+    m
     mz::glib
     mz::json_glib
 )
@@ -154,6 +228,19 @@ if(Python3_FOUND)
     set_tests_properties(mcp_pipe_e2e PROPERTIES
         LABELS  "e2e;mcp;pipe"
         TIMEOUT 60
+    )
+    # Non-stopping tracepoints + PSG write log + VRAM hash with the real
+    # binary (the hot loop, the PSG port, the VRAM planes, breakpoints
+    # together with tracepoints, the trace_full pause).
+    add_test(
+        NAME    mcp_trace_pipe_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_trace_pipe.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_trace_pipe_e2e PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
     )
     # Pojistka pro paralelní ctest - test pipe sám spawnuje mz800emu
     # subprocess, takže by neměl běžet souběžně se sám sebou. Žádný
