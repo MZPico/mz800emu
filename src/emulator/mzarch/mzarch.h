@@ -161,6 +161,7 @@ typedef enum en_INSIDEOP
     INSIDEOP_MREQ_MZ800_VRAMCTRL_WRITE,  /* MZ-800 build: zapis do VRAM pres GDG (model WAIT mz800_vramwait.h, rezim MZ-800 i MZ-700) */
     INSIDEOP_IORQ_PSG_WRITE,             /* IORQ wite byte do PSG */
     INSIDEOP_IORQ_GDG_WRITE,             /* MZ-800 build: IORQ zapis na porty GDG 0CCh az 0CFh (WAIT, dokud je nevyrizeny zapis do VRAM) */
+    INSIDEOP_IORQ_WAIT,                  /* IORQ s pevnym poctem WAIT T-stavu (mzarch_main_insideop_iorq_wait) */
 } en_INSIDEOP;
 
 #ifdef __cplusplus
@@ -234,6 +235,7 @@ extern "C"
     extern void mzarch_main_insideop_mreq_mz800_vramctrl_read(void);
     extern void mzarch_main_insideop_mreq_mz800_vramctrl_write(void);
     extern void mzarch_main_insideop_iorq_psg_write(void);
+    extern void mzarch_main_insideop_iorq_wait(unsigned wait);
 
     /**
      * @brief Čekací takty zápisu na porty GDG 0CCh až 0CFh (jen build MZ-800).

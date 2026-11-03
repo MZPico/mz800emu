@@ -188,6 +188,7 @@ extern "C" {
         char *ext_filepath;         /**< Obraz overlay na hostiteli (ramdisk_std_attach_external()), NULL = bez overlay. Změněné bloky se zapíšou po 1 s klidu (ramdisk_on_screen_done()). */
         uint16_t offset;            /**< Dolních 16 bitů adresy (porty 0EBh, 0EAh, 0F9h, 0FAh). */
         uint8_t bank;               /**< Banka (port 0E9h), maskovaná velikostí aktivního média. */
+        unsigned wait;              /**< Extra T-states (WAIT) on every port access (E9h-EBh, F8h-FAh), INI mr1r18_wait, default 0. */
         st_RAMDISKMEDIUM bound;     /**< Nastavení, se kterým je záloha `filepath` svázaná: poslední výslovná volba uživatele (INI při startu, menu Memory Disk, okno Pezik); `memory` se nepoužívá (E23b B1). */
         int backup_detached;        /**< 0 = záloha svázaná; RAMDISK_BACKUP_DETACHED_SNAPSHOT = snapshot dal uživatelskému médiu jiné připojení, typ nebo velikost než `bound` (E23b B1); RAMDISK_BACKUP_DETACHED_SHARED = soubor zálohy zapisuje jiné médium (E25b). Do souboru se nezapisuje, dokud uživatel nastavení výslovně nezmění. */
     } st_RAMDISKSTD;
