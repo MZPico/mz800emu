@@ -185,7 +185,8 @@ uint32_t ramdisk_request_std_set(int type, int size, const char *path, bool disc
 #endif
         ) return 0;
     if (size != RAMDISK_REQUEST_KEEP && size != RAMDISK_SIZE_64 && size != RAMDISK_SIZE_256 &&
-        size != RAMDISK_SIZE_512 && size != RAMDISK_SIZE_1M && size != RAMDISK_SIZE_16M) return 0;
+        size != RAMDISK_SIZE_512 && size != RAMDISK_SIZE_1M && size != RAMDISK_SIZE_2M &&
+        size != RAMDISK_SIZE_4M && size != RAMDISK_SIZE_8M && size != RAMDISK_SIZE_16M) return 0;
     st_DEVICE_REQ_ARGS a;
     if (!device_request_args_set_str(&a, path)) return 0; /* delší cestu neořezávat */
     a.i[0] = type;
