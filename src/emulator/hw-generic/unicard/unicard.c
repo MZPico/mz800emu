@@ -1660,6 +1660,37 @@ static void mzpico_mount_hook ( int kind, int drive, const char *host_path ) {
         else (void) qdisk_mount_path ( host_path, 0 );
     };
 }
+
+#ifdef __EMSCRIPTEN__
+/* The card's cloud:/ volume in the browser: the page does the fetching.
+ * A request of the card's code (a folder list or a file) is passed to
+ * Module.mzpicoCloud(id, kind, path) on the main thread; the page answers
+ * by writing the result into a file of the in-memory file system and
+ * calling mz_wasm_card_cloud_done(id, result, file) (result 0, or a
+ * CLOUD_ERR_ code: 1 not connected, 2 timeout, 3 failed). A page without
+ * the function refuses at once. Folder list: text, "D<name>\n" a folder,
+ * "F<name>\t<size>\n" a file. */
+#include <emscripten.h>
+extern void mzpico_card_set_cloud_hook ( void ( *fn ) ( int id, int kind, const char *path ) );
+extern void mzpico_card_cloud_done ( int id, int result, const uint8_t *data, uint32_t len );
+
+EMSCRIPTEN_KEEPALIVE void mz_wasm_card_cloud_done ( int id, int result, const char *file ) {
+    gchar *data = NULL;
+    gsize len = 0;
+    if ( result == 0 && ( !file || !g_file_get_contents ( file, &data, &len, NULL ) ) ) result = 3;
+    mzpico_card_cloud_done ( id, result, (const uint8_t*) data, (uint32_t) len );
+    g_free ( data );
+}
+
+static void mzpico_cloud_hook ( int id, int kind, const char *path ) {
+    static char s_path[160];   /* the call below is asynchronous: the text has to outlive this function (one request at a time) */
+    g_strlcpy ( s_path, path ? path : "/", sizeof ( s_path ) );
+    MAIN_THREAD_ASYNC_EM_ASM ( {
+        if ( Module.mzpicoCloud ) Module.mzpicoCloud ( $0, $1, UTF8ToString ( $2 ) );
+        else Module.ccall ( 'mz_wasm_card_cloud_done', null, ['number', 'number', 'string'], [$0, 3, ''] );
+    }, id, kind, s_path );
+}
+#endif
 #endif
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #define MZPICO_BRIDGE_PIPE 1
@@ -1683,6 +1714,9 @@ int mzpico_bridge_active ( void ) {
                 if ( mzpico_card_init ( sd, fl ) == 0 ) {
                     g_mzpico_state = 2;
                     mzpico_card_set_mount_hook ( mzpico_mount_hook );
+#ifdef __EMSCRIPTEN__
+                    mzpico_card_set_cloud_hook ( mzpico_cloud_hook );
+#endif
                     fprintf ( stderr, "MZPico card (in process): sd:/ = %s, flash:/ = %s\n", sd, fl );
                 } else {
                     fprintf ( stderr, "MZPico card (in process): init failed, sd:/ = %s, flash:/ = %s\n", sd, fl );
