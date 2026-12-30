@@ -239,7 +239,9 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
     ImGui::Begin("##MainEmulatorWindow", NULL, MAIN_WINDOW_FLAGS);
 
     /* Levý Alt + levé tlačítko myši nad obrazem otevře overlay menu (cesta myší vedle F10); pravý Alt (AltGr) ne */
-    if (!imgui_overlay_is_open() && ImGui::IsWindowHovered() && main_window_overlay_open_click())
+    /* kiosk: no emulator menus, so the overlay menu stays closed too (Alt+click here, F10 below) */
+    const bool kiosk = sdlapp_option_present("--kiosk");
+    if (!kiosk && !imgui_overlay_is_open() && ImGui::IsWindowHovered() && main_window_overlay_open_click())
     {
         imgui_overlay_open();
     };
@@ -352,7 +354,7 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
     {
         /* F10 bez modifikátorů otevře overlay menu jen odsud (ne z okna
          * debuggeru, které globální zkratky volá při svém fokusu) */
-        if (main_window_overlay_open_key())
+        if (!kiosk && main_window_overlay_open_key())
         {
             imgui_overlay_open();
         };
