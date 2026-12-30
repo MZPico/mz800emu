@@ -583,6 +583,9 @@ extern "C" {
      * @pre Emu vlákno.
      */
     extern int unicard_port_is_mapped ( uint8_t port_lsb );
+    extern void unicard_write_byte ( uint16_t port, uint8_t data );
+    extern uint8_t unicard_read_byte ( uint16_t port );
+    extern int mzpico_bridge_active ( void );   /* MZPICO_CARD: the MZPico firmware serves 0x50/0x51 */
 
     /**
      * @brief Čtení z portu mimo 50h až 53h, který obsluha portů stroje nabízí kartě.

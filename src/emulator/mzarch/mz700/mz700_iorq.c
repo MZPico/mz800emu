@@ -68,7 +68,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0x50:
     case 0x51:
         /* cteme Unicard */
-        if (UNICARD_TEST_IS_CONNECTED)
+        if (UNICARD_TEST_IS_CONNECTED || mzpico_bridge_active())
         {
             retval = unicard_read_byte(addr);
         }
@@ -315,7 +315,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0x50:
     case 0x51:
         /* zapisujeme do Unicard */
-        if (UNICARD_TEST_IS_CONNECTED)
+        if (UNICARD_TEST_IS_CONNECTED || mzpico_bridge_active())
         {
             unicard_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();

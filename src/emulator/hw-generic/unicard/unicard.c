@@ -1615,7 +1615,66 @@ uint8_t unicard_host_fdc_track ( uint8_t *track, int *drive0_mounted ) {
 }
 
 
+
+/*
+ * MZPico card bridge (screenshots / docs): when the environment variable
+ * MZPICO_CARD holds a command line, ports 0x50/0x51 are served by that
+ * process - the MZPico firmware's real unicard.cpp built for the host -
+ * instead of the emulated Unicard. Wire: 4 bytes 'R'|'W', port low, port
+ * high (A8-A15), data; a read is answered with 1 byte.
+ */
+#ifndef _WIN32
+#include <unistd.h>
+#include <signal.h>
+static int g_mzpico_state = 0;   /* 0 unknown, 1 active, -1 off */
+static int g_mzpico_to = -1, g_mzpico_from = -1;
+
+int mzpico_bridge_active ( void ) {
+    if ( g_mzpico_state == 0 ) {
+        const char *cmd = getenv ( "MZPICO_CARD" );
+        g_mzpico_state = -1;
+        if ( cmd && *cmd ) {
+            int to[2], from[2];
+            if ( pipe ( to ) == 0 && pipe ( from ) == 0 ) {
+                pid_t pid = fork ( );
+                if ( pid == 0 ) {
+                    dup2 ( to[0], 0 ); dup2 ( from[1], 1 );
+                    close ( to[1] ); close ( from[0] );
+                    execl ( "/bin/sh", "sh", "-c", cmd, (char *) NULL );
+                    _exit ( 127 );
+                }
+                if ( pid > 0 ) {
+                    close ( to[0] ); close ( from[1] );
+                    signal ( SIGPIPE, SIG_IGN );
+                    g_mzpico_to = to[1]; g_mzpico_from = from[0];
+                    g_mzpico_state = 1;
+                    fprintf ( stderr, "MZPico card bridge: %s\n", cmd );
+                }
+            }
+        }
+    }
+    return g_mzpico_state == 1;
+}
+
+static void mzpico_send ( uint8_t op, uint16_t port, uint8_t data ) {
+    uint8_t req[4] = { op, (uint8_t) port, (uint8_t) ( port >> 8 ), data };
+    if ( write ( g_mzpico_to, req, 4 ) != 4 ) g_mzpico_state = -1;
+}
+
+static uint8_t mzpico_read ( uint16_t port ) {
+    uint8_t v = 0xff;
+    mzpico_send ( 'R', port, 0 );
+    if ( g_mzpico_state == 1 && read ( g_mzpico_from, &v, 1 ) != 1 ) g_mzpico_state = -1;
+    return v;
+}
+#else
+int mzpico_bridge_active ( void ) { return 0; }
+static void mzpico_send ( uint8_t op, uint16_t port, uint8_t data ) { (void) op; (void) port; (void) data; }
+static uint8_t mzpico_read ( uint16_t port ) { (void) port; return 0xff; }
+#endif
+
 void unicard_write_byte ( uint16_t port, uint8_t data ) {
+    if ( mzpico_bridge_active ( ) ) { mzpico_send ( 'W', port, data ); return; }
     switch ( port & 0xff ) {
         case 0x50:
         case 0x51:
@@ -1637,6 +1696,7 @@ void unicard_write_byte ( uint16_t port, uint8_t data ) {
 
 uint8_t unicard_read_byte ( uint16_t port ) {
     uint8_t ret = 0x00;
+    if ( mzpico_bridge_active ( ) ) return mzpico_read ( port );
 
     switch ( port & 0xff ) {
         case 0x50:
