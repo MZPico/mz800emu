@@ -1636,6 +1636,30 @@ uint8_t unicard_host_fdc_track ( uint8_t *track, int *drive0_mounted ) {
 extern int mzpico_card_init ( const char *sd_dir, const char *flash_dir );
 extern uint8_t mzpico_card_read ( uint16_t port );
 extern void mzpico_card_write ( uint16_t port, uint8_t data );
+extern void mzpico_card_set_mount_hook ( void ( *fn ) ( int kind, int drive, const char *host_path ) );
+
+/* The card's own floppy drives and Quick Disk are stand-ins inside the
+ * library; an image the card's code mounts (the menu, the explorer, the
+ * Drives page) goes into the emulator's drive, so the ROM boots from it.
+ * kind 0 = floppy drive 0-3, 1 = Quick Disk; "" = the drive is empty.
+ * Called on the emulation thread, inside the OUT that made the change. */
+static void mzpico_mount_hook ( int kind, int drive, const char *host_path ) {
+    const int empty = ( !host_path || !host_path[0] );
+    if ( kind == 0 ) {
+#if CFG_HWEXT_HAVE_FDC
+        if ( drive < 0 || drive > 3 ) return;
+        if ( empty ) fdc_umount ( &g_fdc[FDC0], (unsigned) drive );
+        else {
+            char *p = g_strdup ( host_path );
+            fdc_mount_dskfile ( &g_fdc[FDC0], (unsigned) drive, p );
+            g_free ( p );
+        };
+#endif
+    } else {
+        if ( empty ) qdisk_umount ( );
+        else (void) qdisk_mount_path ( host_path, 0 );
+    };
+}
 #endif
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #define MZPICO_BRIDGE_PIPE 1
@@ -1658,6 +1682,7 @@ int mzpico_bridge_active ( void ) {
             if ( sd && *sd && fl && *fl ) {
                 if ( mzpico_card_init ( sd, fl ) == 0 ) {
                     g_mzpico_state = 2;
+                    mzpico_card_set_mount_hook ( mzpico_mount_hook );
                     fprintf ( stderr, "MZPico card (in process): sd:/ = %s, flash:/ = %s\n", sd, fl );
                 } else {
                     fprintf ( stderr, "MZPico card (in process): init failed, sd:/ = %s, flash:/ = %s\n", sd, fl );
