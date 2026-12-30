@@ -1617,61 +1617,107 @@ uint8_t unicard_host_fdc_track ( uint8_t *track, int *drive0_mounted ) {
 
 
 /*
- * MZPico card bridge (screenshots / docs): when the environment variable
- * MZPICO_CARD holds a command line, ports 0x50/0x51 are served by that
- * process - the MZPico firmware's real unicard.cpp built for the host -
- * instead of the emulated Unicard. Wire: 4 bytes 'R'|'W', port low, port
- * high (A8-A15), data; a read is answered with 1 byte.
+ * MZPico card bridge: ports 0x50/0x51 are served by the MZPico firmware's
+ * real unicard.cpp instead of the emulated Unicard. Two ways:
+ *
+ *  - in process (builds with MZ_MZPICO_CARD_LIB, the firmware's card code
+ *    as a static library: mzpico_card_init/read/write): when the
+ *    environment variables MZPICO_CARD_SD and MZPICO_CARD_FLASH name the
+ *    directories that are the card's sd:/ and flash:/. This is what the
+ *    browser build uses (the directories are in its in-memory file system);
+ *  - an external process (not on Windows, not in the browser): when
+ *    MZPICO_CARD holds a command line, that process serves the ports over
+ *    a pipe (documentation screenshots). Wire: 4 bytes 'R'|'W', port low,
+ *    port high (A8-A15), data; a read is answered with 1 byte.
+ *
+ * The in-process card wins when both are set.
  */
-#ifndef _WIN32
+#ifdef MZ800EMU_MZPICO_CARD_LIB
+extern int mzpico_card_init ( const char *sd_dir, const char *flash_dir );
+extern uint8_t mzpico_card_read ( uint16_t port );
+extern void mzpico_card_write ( uint16_t port, uint8_t data );
+#endif
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#define MZPICO_BRIDGE_PIPE 1
 #include <unistd.h>
 #include <signal.h>
-static int g_mzpico_state = 0;   /* 0 unknown, 1 active, -1 off */
+#endif
+
+static int g_mzpico_state = 0;   /* 0 unknown, 1 external process, 2 in process, -1 off */
+#ifdef MZPICO_BRIDGE_PIPE
 static int g_mzpico_to = -1, g_mzpico_from = -1;
+#endif
 
 int mzpico_bridge_active ( void ) {
     if ( g_mzpico_state == 0 ) {
-        const char *cmd = getenv ( "MZPICO_CARD" );
         g_mzpico_state = -1;
-        if ( cmd && *cmd ) {
-            int to[2], from[2];
-            if ( pipe ( to ) == 0 && pipe ( from ) == 0 ) {
-                pid_t pid = fork ( );
-                if ( pid == 0 ) {
-                    dup2 ( to[0], 0 ); dup2 ( from[1], 1 );
-                    close ( to[1] ); close ( from[0] );
-                    execl ( "/bin/sh", "sh", "-c", cmd, (char *) NULL );
-                    _exit ( 127 );
-                }
-                if ( pid > 0 ) {
-                    close ( to[0] ); close ( from[1] );
-                    signal ( SIGPIPE, SIG_IGN );
-                    g_mzpico_to = to[1]; g_mzpico_from = from[0];
-                    g_mzpico_state = 1;
-                    fprintf ( stderr, "MZPico card bridge: %s\n", cmd );
+#ifdef MZ800EMU_MZPICO_CARD_LIB
+        {
+            const char *sd = getenv ( "MZPICO_CARD_SD" );
+            const char *fl = getenv ( "MZPICO_CARD_FLASH" );
+            if ( sd && *sd && fl && *fl ) {
+                if ( mzpico_card_init ( sd, fl ) == 0 ) {
+                    g_mzpico_state = 2;
+                    fprintf ( stderr, "MZPico card (in process): sd:/ = %s, flash:/ = %s\n", sd, fl );
+                } else {
+                    fprintf ( stderr, "MZPico card (in process): init failed, sd:/ = %s, flash:/ = %s\n", sd, fl );
                 }
             }
         }
+#endif
+#ifdef MZPICO_BRIDGE_PIPE
+        if ( g_mzpico_state == -1 ) {
+            const char *cmd = getenv ( "MZPICO_CARD" );
+            if ( cmd && *cmd ) {
+                int to[2], from[2];
+                if ( pipe ( to ) == 0 && pipe ( from ) == 0 ) {
+                    pid_t pid = fork ( );
+                    if ( pid == 0 ) {
+                        dup2 ( to[0], 0 ); dup2 ( from[1], 1 );
+                        close ( to[1] ); close ( from[0] );
+                        execl ( "/bin/sh", "sh", "-c", cmd, (char *) NULL );
+                        _exit ( 127 );
+                    }
+                    if ( pid > 0 ) {
+                        close ( to[0] ); close ( from[1] );
+                        signal ( SIGPIPE, SIG_IGN );
+                        g_mzpico_to = to[1]; g_mzpico_from = from[0];
+                        g_mzpico_state = 1;
+                        fprintf ( stderr, "MZPico card bridge: %s\n", cmd );
+                    }
+                }
+            }
+        }
+#endif
     }
-    return g_mzpico_state == 1;
+    return g_mzpico_state > 0;
 }
 
 static void mzpico_send ( uint8_t op, uint16_t port, uint8_t data ) {
+#ifdef MZ800EMU_MZPICO_CARD_LIB
+    if ( g_mzpico_state == 2 ) { if ( op == 'W' ) mzpico_card_write ( port, data ); return; }
+#endif
+#ifdef MZPICO_BRIDGE_PIPE
     uint8_t req[4] = { op, (uint8_t) port, (uint8_t) ( port >> 8 ), data };
     if ( write ( g_mzpico_to, req, 4 ) != 4 ) g_mzpico_state = -1;
+#else
+    (void) op; (void) port; (void) data;
+#endif
 }
 
 static uint8_t mzpico_read ( uint16_t port ) {
     uint8_t v = 0xff;
+#ifdef MZ800EMU_MZPICO_CARD_LIB
+    if ( g_mzpico_state == 2 ) return mzpico_card_read ( port );
+#endif
+#ifdef MZPICO_BRIDGE_PIPE
     mzpico_send ( 'R', port, 0 );
     if ( g_mzpico_state == 1 && read ( g_mzpico_from, &v, 1 ) != 1 ) g_mzpico_state = -1;
+#else
+    (void) port;
+#endif
     return v;
 }
-#else
-int mzpico_bridge_active ( void ) { return 0; }
-static void mzpico_send ( uint8_t op, uint16_t port, uint8_t data ) { (void) op; (void) port; (void) data; }
-static uint8_t mzpico_read ( uint16_t port ) { (void) port; return 0xff; }
-#endif
 
 void unicard_write_byte ( uint16_t port, uint8_t data ) {
     if ( mzpico_bridge_active ( ) ) { mzpico_send ( 'W', port, data ); return; }

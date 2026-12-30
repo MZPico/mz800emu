@@ -248,6 +248,11 @@ function(mz_add_emulator target mzarch tvsys)
             mz::platform
         )
     endforeach()
+    if(MZ_MZPICO_CARD_LIB)
+        # whole archive: some of the card's files only register themselves
+        # (static initializers), nothing refers to them by name
+        target_link_libraries(${target} PRIVATE -Wl,--whole-archive ${MZ_MZPICO_CARD_LIB} -Wl,--no-whole-archive)
+    endif()
 
     # POZN: dříve jsme tu měli -static-libstdc++ -static-libgcc jako workaround
     # pro `std::codecvt_utf8_utf16` linker chyby. Zjistilo se ale, že skutečnou
@@ -393,6 +398,12 @@ function(mz_add_pipe_emulator_disabled target mzarch tvsys)
         mz::opengl
         mz::platform
     )
+
+    if(MZ_MZPICO_CARD_LIB)
+        # whole archive: some of the card's files only register themselves
+        # (static initializers), nothing refers to them by name
+        target_link_libraries(${target} PRIVATE -Wl,--whole-archive ${MZ_MZPICO_CARD_LIB} -Wl,--no-whole-archive)
+    endif()
 
     # Pipe binárka jde do vlastního build-${target}/ pro snadné kopírování.
     set_target_properties(${target} PROPERTIES

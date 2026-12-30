@@ -201,6 +201,16 @@ if(MZ_NO_MCP)
     message(STATUS "  MZ_NO_MCP: ON (MCP server backend disabled)")
 endif()
 
+# MZ_MZPICO_CARD_LIB - the MZPico firmware's card code as a static library
+# (mzpico_card_init/read/write, built outside this tree from the firmware's
+# unicard.cpp). When set, ports 0x50/0x51 can be served by it in process:
+# see the bridge in src/emulator/hw-generic/unicard/unicard.c.
+set(MZ_MZPICO_CARD_LIB "" CACHE FILEPATH "Static library with the MZPico firmware's card code (in-process card bridge)")
+if(MZ_MZPICO_CARD_LIB)
+    add_compile_definitions(MZ800EMU_MZPICO_CARD_LIB)
+    message(STATUS "  MZ_MZPICO_CARD_LIB: ${MZ_MZPICO_CARD_LIB}")
+endif()
+
 if(MZ_NO_MCP_TCP)
     add_compile_definitions(MZ800EMU_NO_MCP_TCP)
     message(STATUS "  MZ_NO_MCP_TCP: ON (MCP TCP listener disabled)")
