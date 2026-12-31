@@ -1682,6 +1682,18 @@ EMSCRIPTEN_KEEPALIVE void mz_wasm_card_cloud_done ( int id, int result, const ch
     g_free ( data );
 }
 
+/* The card's NET link (multiplayer): the page owns the WebSocket to the
+ * relay. It polls mz_wasm_card_net_pop() for what to do - "O<id>\t<path>"
+ * open a socket at this path, "S<id>\t<line>" send a line, "C<id>" close,
+ * "" nothing - and reports with mz_wasm_card_net_event(id, what, text):
+ * 0 open, 1 a line arrived, 2 closed or failed. */
+static int g_mzpico_state;   /* below */
+extern void mzpico_card_net_enable ( int on );
+extern const char* mzpico_card_net_pop ( void );
+extern void mzpico_card_net_event ( unsigned id, int what, const char *text );
+EMSCRIPTEN_KEEPALIVE const char* mz_wasm_card_net_pop ( void ) { return g_mzpico_state == 2 ? mzpico_card_net_pop ( ) : ""; }
+EMSCRIPTEN_KEEPALIVE void mz_wasm_card_net_event ( int id, int what, const char *text ) { if ( g_mzpico_state == 2 ) mzpico_card_net_event ( (unsigned) id, what, text ); }
+
 static void mzpico_cloud_hook ( int id, int kind, const char *path ) {
     static char s_path[160];   /* the call below is asynchronous: the text has to outlive this function (one request at a time) */
     g_strlcpy ( s_path, path ? path : "/", sizeof ( s_path ) );
@@ -1716,6 +1728,7 @@ int mzpico_bridge_active ( void ) {
                     mzpico_card_set_mount_hook ( mzpico_mount_hook );
 #ifdef __EMSCRIPTEN__
                     mzpico_card_set_cloud_hook ( mzpico_cloud_hook );
+                    mzpico_card_net_enable ( 1 );
 #endif
                     fprintf ( stderr, "MZPico card (in process): sd:/ = %s, flash:/ = %s\n", sd, fl );
                 } else {
