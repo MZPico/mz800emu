@@ -58,6 +58,7 @@
 #include "fs_layer.h"
 #include "cfgmain.h"
 #include "qdisk/qdisk.h"
+#include "qdisk/qdisk_request.h"
 #include "unimgr_net.h"
 
 #include "ff_result.h"
@@ -1641,8 +1642,11 @@ extern void mzpico_card_set_mount_hook ( void ( *fn ) ( int kind, int drive, con
 /* The card's own floppy drives and Quick Disk are stand-ins inside the
  * library; an image the card's code mounts (the menu, the explorer, the
  * Drives page) goes into the emulator's drive, so the ROM boots from it.
- * kind 0 = floppy drive 0-3, 1 = Quick Disk; "" = the drive is empty.
- * Called on the emulation thread, inside the OUT that made the change. */
+ * kind 0 = floppy drive 0-3, 1 = Quick Disk image, 2 = a folder as the
+ * Quick Disk (the emulator's virtual Quick Disk serves it); "" = the drive
+ * is empty. A folder in a floppy drive arrives as an image the library
+ * built from it. Called on the emulation thread, inside the OUT that made
+ * the change. */
 static void mzpico_mount_hook ( int kind, int drive, const char *host_path ) {
     const int empty = ( !host_path || !host_path[0] );
     if ( kind == 0 ) {
@@ -1655,9 +1659,14 @@ static void mzpico_mount_hook ( int kind, int drive, const char *host_path ) {
             g_free ( p );
         };
 #endif
+    } else if ( empty ) {
+        qdisk_umount ( );
     } else {
-        if ( empty ) qdisk_umount ( );
-        else (void) qdisk_mount_path ( host_path, 0 );
+        /* the drive type follows what the card mounted: image or folder */
+        const int dir = ( kind == 2 );
+        if ( dir && !QDISK_TEST_TYPE_VIRTUAL ) (void) qdisk_apply_connection ( QDISK_REQ_VIRTUAL );
+        if ( !dir && !QDISK_TEST_TYPE_IMAGE ) qdisk_switch_to_mz1f11_no_open ( );
+        (void) qdisk_mount_path ( host_path, dir );
     };
 }
 
